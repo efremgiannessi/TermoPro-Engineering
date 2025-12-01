@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="it" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TermoPro | Engineering Suite</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        slate: { 850: '#1e293b', 900: '#0f172a', 950: '#020617' },
+                        cyan: { 450: '#06b6d4' }
+                    },
+                    fontFamily: {
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                        sans: ['"Inter"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- FontAwesome & Chart.js -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #020617; color: #e2e8f0; }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        
+        /* High Contrast Input Styling & Autofill Fix */
+        .input-dark {
+            background-color: #0f172a !important; 
+            border: 1px solid #475569 !important; 
+            color: #f1f5f9 !important; 
+            font-size: 0.85rem;
+            border-radius: 0.375rem;
+            padding: 0.4rem 0.5rem;
+            width: 100%;
+            outline: none;
+            transition: all 0.2s;
+        }
+        
+        /* Fix per sfondo bianco su autocompletamento browser */
+        .input-dark:-webkit-autofill,
+        .input-dark:-webkit-autofill:hover, 
+        .input-dark:-webkit-autofill:focus, 
+        .input-dark:-webkit-autofill:active {
+            -webkit-box-shadow: 0 0 0 30px #0f172a inset !important;
+            -webkit-text-fill-color: #f1f5f9 !important;
+            transition: background-color 5000s ease-in-out 0s;
+        }
+        
+        .input-dark:focus {
+            border-color: #06b6d4 !important;
+            box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.2);
+        }
+
+        .card {
+            @apply bg-slate-900 border border-slate-700/60 rounded-xl p-5 shadow-xl hover:border-slate-600 transition duration-300;
+        }
+        
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        select option { background-color: #0f172a; color: #e2e8f0; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #020617; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; border: 1px solid #0f172a; }
+
+        /* Thermal Gradient Canvas Container */
+        .thermal-view {
+            background: #000;
+            border: 1px solid #333;
+            box-shadow: inset 0 0 20px #000;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-200 min-h-screen flex flex-col selection:bg-cyan-500/30">
+
+    <!-- Navbar -->
+    <nav class="sticky top-0 z-50 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 h-16 flex items-center justify-between px-4 lg:px-8 shadow-md">
+        <div class="flex items-center gap-4">
+            <div class="bg-gradient-to-br from-cyan-600 to-blue-700 w-9 h-9 rounded-lg flex items-center justify-center text-white font-bold shadow-lg shadow-cyan-900/20">
+                <i class="fa-solid fa-cube"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-white tracking-wide text-sm lg:text-base uppercase">TermoPro <span class="text-cyan-400">Engineering</span></h1>
+                <p class="text-[10px] text-slate-400 font-mono hidden sm:block">v4.7 | Verified Stable</p>
+            </div>
+        </div>
+        
+        <div class="flex items-center gap-3">
+            <button onclick="resetData()" class="text-xs text-red-400 hover:text-red-300 hover:bg-red-900/20 px-3 py-2 rounded transition border border-transparent hover:border-red-800" title="Reset ai valori di default">
+                <i class="fa-solid fa-rotate-left mr-1"></i> Reset
+            </button>
+            <div class="h-6 w-px bg-slate-700 mx-2"></div>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3 bg-slate-800/50 px-3 py-1.5 rounded-lg border border-slate-700/50">
+                <span class="text-[10px] sm:text-xs text-slate-400 font-semibold uppercase">Zona</span>
+                <select id="climate-zone" onchange="updateCalculations()" class="bg-transparent text-white font-bold text-sm outline-none cursor-pointer">
+                    <option value="A">A (0.42)</option>
+                    <option value="B">B (0.42)</option>
+                    <option value="C">C (0.38)</option>
+                    <option value="D">D (0.34)</option>
+                    <option value="E">E (0.30)</option>
+                    <option value="F">F (0.28)</option>
+                </select>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-[1800px] mx-auto w-full p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        
+        <!-- LEFT COLUMN (Inputs) -->
+        <div class="lg:col-span-7 space-y-6">
+            
+            <!-- Geometry & Environment -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Geometry -->
+                <div class="card relative overflow-hidden">
+                    <h2 class="text-xs font-bold text-cyan-500 uppercase tracking-widest mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-pen-ruler"></i> Geometria
+                    </h2>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="text-[10px] text-slate-400 uppercase font-bold mb-1 block">Base (m)</label>
+                            <input type="number" id="panel-width" value="2.50" step="0.01" oninput="updateCalculations()" class="input-dark font-mono font-bold">
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-slate-400 uppercase font-bold mb-1 block">Altezza (m)</label>
+                            <input type="number" id="panel-height" value="6.00" step="0.01" oninput="updateCalculations()" class="input-dark font-mono font-bold">
+                        </div>
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-slate-800 flex justify-between items-center">
+                        <span class="text-[10px] text-slate-500 uppercase font-bold">Area Totale</span>
+                        <span class="text-lg font-mono text-white font-bold"><span id="panel-area">15.00</span><span class="text-xs text-slate-500 ml-1">m²</span></span>
+                    </div>
+                </div>
+
+                <!-- Environment (Umidità per Glaser) -->
+                <div class="card relative overflow-hidden">
+                    <h2 class="text-xs font-bold text-cyan-500 uppercase tracking-widest mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-cloud-rain"></i> Condizioni Esterne
+                    </h2>
+                    <div class="space-y-3">
+                         <!-- RH Int -->
+                        <div class="flex justify-between items-center text-sm">
+                            <span class="text-slate-400 text-xs uppercase font-bold">Umidità Int.</span>
+                            <span class="font-mono text-cyan-400 font-bold" id="rh-int-display">65%</span>
+                        </div>
+                        <input type="range" id="rh-int" min="30" max="90" value="65" oninput="updateCalculations()" class="w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-500">
+                        
+                        <!-- Temps -->
+                        <div class="grid grid-cols-2 gap-4 mt-2">
+                            <div>
+                                <label class="text-[10px] text-slate-400 block mb-1">Temp. Int (°C)</label>
+                                <input type="number" id="temp-int" value="20" oninput="updateCalculations()" class="input-dark text-center text-red-400 font-bold">
+                            </div>
+                            <div>
+                                <label class="text-[10px] text-slate-400 block mb-1">Temp. Est (°C)</label>
+                                <input type="number" id="temp-ext" value="-5" oninput="updateCalculations()" class="input-dark text-center text-blue-400 font-bold">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stratigraphy Table (Dynamic) -->
+            <div class="card">
+                <div class="flex justify-between items-end mb-4">
+                    <h2 class="text-sm font-bold text-cyan-500 uppercase tracking-widest flex items-center gap-2">
+                        <i class="fa-solid fa-layer-group"></i> Stratigrafia & Costi
+                    </h2>
+                    <button onclick="addLayer()" class="text-xs bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-1.5 rounded shadow-lg shadow-cyan-900/50 transition font-bold tracking-wide">
+                        <i class="fa-solid fa-plus mr-1"></i> AGGIUNGI
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto -mx-5 px-5 pb-2">
+                    <table class="w-full text-left border-collapse min-w-[750px]">
+                        <thead>
+                            <tr class="text-[10px] uppercase text-slate-500 border-b border-slate-700 tracking-wider">
+                                <th class="pb-2 w-8 text-center"></th>
+                                <th class="pb-2 pl-2">Materiale</th>
+                                <th class="pb-2 text-center w-16" title="Conducibilità">λ<br><span class="normal-case opacity-50">W/mK</span></th>
+                                <th class="pb-2 text-center w-16" title="Resistenza Vapore">μ<br><span class="normal-case opacity-50">adim.</span></th>
+                                <th class="pb-2 text-center w-20" title="Spessore">Spess.<br><span class="normal-case opacity-50">mm</span></th>
+                                <th class="pb-2 text-center w-20" title="Costo Unitario">Costo<br><span class="normal-case opacity-50">€/m³</span></th>
+                                <th class="pb-2 text-right w-20">R<br><span class="normal-case opacity-50">m²K/W</span></th>
+                                <th class="pb-2 w-8"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="layers-body" class="text-sm divide-y divide-slate-800 font-medium">
+                            <!-- JS Generated -->
+                        </tbody>
+                        <tfoot class="bg-slate-900/50">
+                            <tr>
+                                <td colspan="8" class="pt-3">
+                                    <div class="flex items-center gap-2 text-xs text-slate-500 justify-end">
+                                        <span>Ponti Termici (χ):</span>
+                                        <input type="number" id="thermal-bridge-perc" value="8" oninput="updateCalculations()" class="w-12 bg-slate-900 border border-slate-600 text-yellow-400 text-center rounded text-xs font-bold outline-none focus:border-yellow-500">
+                                        <span>%</span>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Analysis Charts Row -->
+             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                 <!-- Resistance Chart -->
+                <div class="card h-64 flex flex-col">
+                    <h3 class="text-xs font-bold text-slate-400 uppercase mb-2">Contributo Isolamento (R)</h3>
+                    <div class="flex-1 relative w-full">
+                        <canvas id="rValChart"></canvas>
+                    </div>
+                </div>
+                <!-- Mass Chart -->
+                <div class="card h-64 flex flex-col">
+                    <h3 class="text-xs font-bold text-slate-400 uppercase mb-2">Distribuzione Massa</h3>
+                    <div class="flex-1 relative w-full flex justify-center">
+                        <canvas id="massChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cost & Weight Summary -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Weight -->
+                <div class="bg-gradient-to-r from-slate-900 to-blue-950/20 border border-slate-700/60 rounded-xl p-5 relative overflow-hidden">
+                    <div class="text-xs text-blue-300 font-bold uppercase tracking-widest mb-1">
+                        <i class="fa-solid fa-weight-hanging mr-2"></i> Peso Totale
+                    </div>
+                    <div class="flex justify-between items-end mt-4">
+                        <div>
+                            <div class="text-3xl font-mono font-bold text-white"><span id="total-panel-weight">0</span></div>
+                            <div class="text-[10px] text-slate-400">kg totali</div>
+                        </div>
+                        <div class="text-right">
+                             <div class="text-xl font-mono text-blue-400"><span id="mass-per-sqm">0</span> <span class="text-xs text-slate-500">kg/m²</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cost -->
+                <div class="bg-gradient-to-r from-slate-900 to-green-950/20 border border-slate-700/60 rounded-xl p-5 relative overflow-hidden">
+                    <div class="text-xs text-green-300 font-bold uppercase tracking-widest mb-1">
+                        <i class="fa-solid fa-euro-sign mr-2"></i> Stima Costi
+                    </div>
+                    <div class="flex justify-between items-end mt-4">
+                        <div>
+                            <div class="text-3xl font-mono font-bold text-white"><span id="total-cost">0</span> <span class="text-lg">€</span></div>
+                            <div class="text-[10px] text-slate-400">Totale materiali</div>
+                        </div>
+                        <div class="text-right">
+                             <div class="text-xl font-mono text-green-400"><span id="cost-per-sqm">0</span> <span class="text-xs text-slate-500">€/m²</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- RIGHT COLUMN (Results Sticky) -->
+        <div class="lg:col-span-5 relative h-full">
+            <div class="sticky top-24 space-y-6"> 
+                
+                <!-- Main Result U-Value -->
+                <div class="bg-slate-900 rounded-xl border border-slate-700 p-6 shadow-2xl relative overflow-hidden group">
+                    <div class="flex justify-between items-start relative z-10">
+                        <div>
+                            <h3 class="text-slate-400 text-[10px] font-bold uppercase tracking-widest">Trasmittanza (U)</h3>
+                            <div class="text-6xl font-mono font-bold text-white tracking-tighter mt-1 drop-shadow-lg"><span id="u-value-display">0.00</span></div>
+                            <div class="text-xs text-slate-500 mt-1">W/m²K</div>
+                        </div>
+                        <div id="compliance-container" class="text-right">
+                            <!-- Badge -->
+                        </div>
+                    </div>
+                    <!-- Background Glow -->
+                    <div class="absolute -bottom-10 -right-10 w-32 h-32 bg-cyan-500/10 rounded-full blur-2xl"></div>
+                </div>
+
+                <!-- Mold Risk Check -->
+                <div class="card border-l-4 border-slate-700" id="mold-card">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <h4 class="text-xs font-bold text-slate-300 uppercase mb-1">Verifica Igrometrica</h4>
+                            <div class="flex gap-4 mt-2">
+                                <div>
+                                    <span class="block text-[10px] text-slate-500 uppercase">T. Superficie Int.</span>
+                                    <span class="text-lg font-mono font-bold text-white" id="temp-surf-int">00.0</span><span class="text-xs text-slate-500">°C</span>
+                                </div>
+                                <div>
+                                    <span class="block text-[10px] text-slate-500 uppercase">fRsi</span>
+                                    <span class="text-lg font-mono font-bold text-white" id="frsi-val">0.00</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="mold-status" class="text-2xl pt-2">
+                            <!-- Icon -->
+                        </div>
+                    </div>
+                    <div class="mt-2 text-[10px] text-slate-500 italic" id="mold-msg">
+                        T. Critica Muffa: 16.5°C
+                    </div>
+                </div>
+
+                <!-- Graphs Container (Multi-tab) -->
+                <div class="card p-0 overflow-hidden bg-slate-900 border-slate-700">
+                    <!-- Tabs -->
+                    <div class="flex border-b border-slate-700 bg-slate-950/50">
+                        <button onclick="switchTab('temp')" id="tab-temp" class="flex-1 py-3 text-xs font-bold uppercase text-cyan-400 border-b-2 border-cyan-500 bg-slate-800/50 transition">Temperature</button>
+                        <button onclick="switchTab('thermo')" id="tab-thermo" class="flex-1 py-3 text-xs font-bold uppercase text-slate-500 hover:text-orange-400 hover:bg-slate-800/30 transition">Termografia</button>
+                        <button onclick="switchTab('glaser')" id="tab-glaser" class="flex-1 py-3 text-xs font-bold uppercase text-slate-500 hover:text-blue-400 hover:bg-slate-800/30 transition">Glaser</button>
+                    </div>
+
+                    <!-- Increased height to h-80 (20rem) to prevent legend cutoff -->
+                    <div class="p-4 pb-6 h-80 relative w-full bg-slate-900">
+                        <!-- Temp Chart -->
+                        <canvas id="tempChart" class="w-full h-full"></canvas>
+                        
+                        <!-- Thermography Canvas -->
+                        <div id="thermoContainer" class="hidden w-full h-full flex flex-col justify-center gap-2">
+                            <canvas id="thermoCanvas" class="w-full h-40 rounded thermal-view cursor-crosshair"></canvas>
+                            <div class="flex justify-between text-[10px] font-mono text-slate-500 px-1">
+                                <span class="text-red-500">Interno (<span id="thermo-t-in">20</span>°C)</span>
+                                <span class="text-blue-500">Esterno (<span id="thermo-t-out">-5</span>°C)</span>
+                            </div>
+                            <div class="text-[10px] text-center text-slate-600 mt-1 italic">
+                                Simuzione gradiente termico in sezione
+                            </div>
+                        </div>
+
+                        <!-- Glaser Chart -->
+                        <canvas id="glaserChart" class="w-full h-full hidden"></canvas>
+                    </div>
+                </div>
+
+                <!-- Save Indicator -->
+                <div id="save-indicator" class="text-center text-[10px] text-green-500 opacity-0 transition-opacity duration-500 font-mono">
+                    <i class="fa-solid fa-floppy-disk mr-1"></i> Salvataggio automatico...
+                </div>
+
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Logic Script -->
+    <script>
+        // --- DATA & CONFIG ---
+        const materialDB = {
+            "cls_armato": { name: "CLS Armato", lambda: 2.30, mu: 90, density: 2400, price: 150 },
+            "cls_alleggerito": { name: "CLS Alleggerito", lambda: 0.85, mu: 60, density: 1600, price: 180 },
+            "xps": { name: "XPS Estruso", lambda: 0.034, mu: 80, density: 35, price: 220 },
+            "eps_100": { name: "EPS 100", lambda: 0.036, mu: 40, density: 20, price: 90 },
+            "eps_grafite": { name: "EPS Grafite", lambda: 0.031, mu: 40, density: 20, price: 110 },
+            "lana_roccia": { name: "Lana di Roccia", lambda: 0.038, mu: 1, density: 100, price: 140 },
+            "fibra_legno": { name: "Fibra di Legno", lambda: 0.040, mu: 5, density: 160, price: 160 },
+            "cartongesso": { name: "Cartongesso", lambda: 0.21, mu: 10, density: 900, price: 400 }, 
+            "intonaco": { name: "Intonaco", lambda: 0.90, mu: 10, density: 1800, price: 200 },
+            "aria": { name: "Intercapedine Aria", lambda: 999, r_fixed: 0.18, mu: 1, density: 1.2, price: 0 }, 
+            "barriera_vapore": { name: "Barriera Vapore PE", lambda: 0.33, mu: 100000, density: 900, price: 1500 }
+        };
+
+        const Rsi = 0.13;
+        const Rse = 0.04;
+        const zoneLimits = { 'A': 0.42, 'B': 0.42, 'C': 0.38, 'D': 0.34, 'E': 0.30, 'F': 0.28 };
+
+        // Default Layers
+        const defaultLayers = [
+            { id: 1, type: 'cls_armato', thick: 200, priceOverride: null },
+            { id: 2, type: 'xps', thick: 100, priceOverride: null },
+            { id: 3, type: 'cartongesso', thick: 12.5, priceOverride: null },
+        ];
+
+        let layers = [];
+        let charts = {};
+        let activeTab = 'temp';
+
+        // --- INIT & STORAGE ---
+        function init() {
+            loadData();
+            renderTable();
+            updateCalculations();
+        }
+
+        function saveData() {
+            const data = {
+                layers: layers,
+                panelW: document.getElementById('panel-width').value,
+                panelH: document.getElementById('panel-height').value,
+                rhInt: document.getElementById('rh-int').value,
+                tempInt: document.getElementById('temp-int').value,
+                tempExt: document.getElementById('temp-ext').value,
+                bridge: document.getElementById('thermal-bridge-perc').value,
+                zone: document.getElementById('climate-zone').value
+            };
+            localStorage.setItem('termopro_data_v4', JSON.stringify(data));
+            
+            const el = document.getElementById('save-indicator');
+            el.style.opacity = '1';
+            setTimeout(() => el.style.opacity = '0', 2000);
+        }
+
+        function loadData() {
+            const saved = localStorage.getItem('termopro_data_v4');
+            if (saved) {
+                const data = JSON.parse(saved);
+                layers = data.layers || JSON.parse(JSON.stringify(defaultLayers));
+                if(data.panelW) document.getElementById('panel-width').value = data.panelW;
+                if(data.panelH) document.getElementById('panel-height').value = data.panelH;
+                if(data.rhInt) document.getElementById('rh-int').value = data.rhInt;
+                if(data.tempInt) document.getElementById('temp-int').value = data.tempInt;
+                if(data.tempExt) document.getElementById('temp-ext').value = data.tempExt;
+                if(data.bridge) document.getElementById('thermal-bridge-perc').value = data.bridge;
+                if(data.zone) document.getElementById('climate-zone').value = data.zone;
+            } else {
+                resetData(false);
+            }
+        }
+
+        function resetData(reload = true) {
+            layers = JSON.parse(JSON.stringify(defaultLayers));
+            localStorage.removeItem('termopro_data_v4');
+            if(reload) location.reload();
+        }
+
+        // --- LAYER MANAGEMENT ---
+        function addLayer() {
+            layers.push({ id: Date.now(), type: 'xps', thick: 50, priceOverride: null });
+            renderTable();
+            updateCalculations();
+            saveData();
+        }
+
+        function removeLayer(index) {
+            layers.splice(index, 1);
+            renderTable();
+            updateCalculations();
+            saveData();
+        }
+
+        function updateLayerType(index, newType) {
+            layers[index].type = newType;
+            renderTable();
+            updateCalculations();
+            saveData();
+        }
+
+        function updateLayerProp(index, prop, value) {
+            if (prop === 'thick') layers[index].thick = parseFloat(value) || 0;
+            if (prop === 'price') layers[index].priceOverride = parseFloat(value);
+            if (prop === 'lambda') materialDB[layers[index].type].lambda = parseFloat(value);
+            updateCalculations();
+            saveData();
+        }
+
+        // --- RENDER TABLE ---
+        function renderTable() {
+            const tbody = document.getElementById('layers-body');
+            tbody.innerHTML = '';
+            tbody.innerHTML += `<tr class="bg-slate-900/50 text-slate-500 italic text-[10px]"><td colspan="8" class="py-1 px-2 text-right border-b border-slate-700">Rsi: ${Rsi}</td></tr>`;
+
+            layers.forEach((layer, index) => {
+                const mat = materialDB[layer.type];
+                let optionsHtml = '';
+                for (const [key, val] of Object.entries(materialDB)) {
+                    const selected = key === layer.type ? 'selected' : '';
+                    optionsHtml += `<option value="${key}" ${selected}>${val.name}</option>`;
+                }
+                
+                const displayPrice = layer.priceOverride !== null ? layer.priceOverride : mat.price;
+
+                tbody.innerHTML += `
+                    <tr class="group hover:bg-slate-800/50 transition border-b border-slate-700">
+                        <td class="py-2 text-center text-xs text-slate-500">${index + 1}</td>
+                        <td class="py-2 pr-2 min-w-[150px]">
+                            <select onchange="updateLayerType(${index}, this.value)" class="bg-transparent text-slate-200 text-sm font-bold w-full outline-none border-b border-dashed border-slate-600 focus:border-cyan-500 pb-0.5 cursor-pointer hover:text-white transition">
+                                ${optionsHtml}
+                            </select>
+                        </td>
+                        <td class="py-2 px-1">
+                            <input type="number" step="0.001" value="${mat.lambda}" disabled class="bg-transparent text-slate-500 text-center text-xs w-full border-none p-0">
+                        </td>
+                        <td class="py-2 px-1 text-center text-xs text-slate-500 font-mono">
+                            ${mat.mu}
+                        </td>
+                        <td class="py-2 px-1">
+                            <input type="number" step="1" value="${layer.thick}" oninput="updateLayerProp(${index}, 'thick', this.value)" 
+                                class="w-full bg-slate-900 text-cyan-400 font-bold font-mono text-center text-sm rounded py-1 border border-slate-600 focus:border-cyan-500 outline-none">
+                        </td>
+                         <td class="py-2 px-1">
+                            <input type="number" step="1" value="${displayPrice}" oninput="updateLayerProp(${index}, 'price', this.value)" 
+                                class="w-full bg-transparent text-slate-400 font-mono text-center text-xs rounded py-1 border-b border-transparent focus:border-slate-600 outline-none hover:bg-slate-900">
+                        </td>
+                        <td class="py-2 text-right font-mono font-bold text-slate-300 pr-2 text-xs" id="R-display-${index}">
+                            0.00
+                        </td>
+                        <td class="py-2 text-center">
+                            <button onclick="removeLayer(${index})" class="text-slate-600 hover:text-red-500 transition"><i class="fa-solid fa-trash-can"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+             tbody.innerHTML += `<tr class="bg-slate-900/50 text-slate-500 italic text-[10px]"><td colspan="8" class="py-1 px-2 text-right">Rse: ${Rse}</td></tr>`;
+        }
+
+        // --- CORE CALCULATIONS ---
+        function updateCalculations() {
+            const Ti = parseFloat(document.getElementById('temp-int').value) || 20;
+            const Te = parseFloat(document.getElementById('temp-ext').value) || -5;
+            const rhInt = parseFloat(document.getElementById('rh-int').value) || 65;
+            document.getElementById('rh-int-display').innerText = rhInt + '%';
+            document.getElementById('thermo-t-in').innerText = Ti;
+            document.getElementById('thermo-t-out').innerText = Te;
+            
+            const pWidth = parseFloat(document.getElementById('panel-width').value) || 0;
+            const pHeight = parseFloat(document.getElementById('panel-height').value) || 0;
+            const pArea = pWidth * pHeight;
+            document.getElementById('panel-area').innerText = pArea.toFixed(2);
+
+            let R_layers = 0;
+            let totalMassPerSqm = 0;
+            let totalCostPerSqm = 0;
+            
+            let calcLayers = []; 
+
+            layers.forEach((layer, idx) => {
+                const mat = materialDB[layer.type];
+                const s_meter = layer.thick / 1000;
+                
+                let R = 0;
+                if (mat.r_fixed) R = mat.r_fixed;
+                else if (layer.thick > 0) R = s_meter / mat.lambda;
+
+                const rCell = document.getElementById(`R-display-${idx}`);
+                if(rCell) rCell.innerText = R.toFixed(3);
+
+                R_layers += R;
+                totalMassPerSqm += (s_meter * mat.density);
+                
+                const price = layer.priceOverride !== null ? layer.priceOverride : mat.price;
+                totalCostPerSqm += (s_meter * price);
+
+                calcLayers.push({ 
+                    name: mat.name, 
+                    thick: layer.thick, 
+                    R: R, 
+                    mu: mat.mu,
+                    density: mat.density,
+                    mass: s_meter * mat.density,
+                    sd: s_meter * mat.mu
+                });
+            });
+
+            // Thermal Calcs
+            const Rtot_raw = Rsi + R_layers + Rse;
+            const bridgePerc = parseFloat(document.getElementById('thermal-bridge-perc').value) || 0;
+            const U_raw = 1 / Rtot_raw;
+            const U_final = U_raw * (1 + (bridgePerc/100));
+            const Rtot_final = 1 / U_final;
+
+            document.getElementById('u-value-display').innerText = U_final.toFixed(3);
+
+            // Mold & Surface Temp
+            const deltaT_total = Ti - Te;
+            const tempSurfInt = Ti - (Rsi * U_final * deltaT_total);
+            const fRsi = (tempSurfInt - Te) / (Ti - Te);
+            
+            // Dew Point (Magnus)
+            const a = 17.27; const b = 237.7;
+            const alpha = ((a * Ti) / (b + Ti)) + Math.log(rhInt/100);
+            const dewPoint = (b * alpha) / (a - alpha);
+            const moldLimit = dewPoint + 2; 
+
+            // UI Mold
+            const moldEl = document.getElementById('mold-card');
+            const moldStatus = document.getElementById('mold-status');
+            const moldMsg = document.getElementById('mold-msg');
+            
+            document.getElementById('temp-surf-int').innerText = tempSurfInt.toFixed(1);
+            document.getElementById('frsi-val').innerText = fRsi.toFixed(3);
+
+            if (tempSurfInt < moldLimit) {
+                moldEl.className = "card border-l-4 border-red-500 bg-red-900/10";
+                moldStatus.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-red-500"></i>';
+                moldMsg.innerHTML = `<span class="text-red-400 font-bold">CRITICO!</span> Rischio muffa (T.Rugiada: ${dewPoint.toFixed(1)}°C)`;
+            } else {
+                moldEl.className = "card border-l-4 border-green-500";
+                moldStatus.innerHTML = '<i class="fa-solid fa-check-circle text-green-500"></i>';
+                moldMsg.innerHTML = `Nessun rischio rilevato (T.Rugiada: ${dewPoint.toFixed(1)}°C)`;
+            }
+
+            // Summaries
+            document.getElementById('total-panel-weight').innerText = (totalMassPerSqm * pArea).toFixed(0);
+            document.getElementById('mass-per-sqm').innerText = totalMassPerSqm.toFixed(1);
+            document.getElementById('total-cost').innerText = (totalCostPerSqm * pArea).toFixed(0);
+            document.getElementById('cost-per-sqm').innerText = totalCostPerSqm.toFixed(2);
+
+            checkCompliance(U_final);
+
+            // --- DATA PREP FOR CHARTS & THERMOGRAPHY ---
+            let temps = [Ti];
+            let pressures_sat = [];
+            let pressures_vap = [];
+            let layerTemps = []; // Store start/end temp for each layer
+
+            // Glaser Initial
+            const Psat_i = 610.5 * Math.exp((17.269 * Ti) / (237.3 + Ti));
+            const Pvap_i = Psat_i * (rhInt / 100);
+            const Psat_e = 610.5 * Math.exp((17.269 * Te) / (237.3 + Te));
+            const Pvap_e = Psat_e * 0.85; // 85% ext humidity
+
+            pressures_sat.push(Psat_i);
+            pressures_vap.push(Pvap_i);
+
+            // Calculate gradient
+            let currentT = Ti - (Rsi * U_final * deltaT_total);
+            let currentPvap = Pvap_i;
+            let totalSd = 0; calcLayers.forEach(l => totalSd += l.sd);
+            
+            let labels = ['Int', 'Sup.I'];
+            let plotTemps = [Ti, currentT];
+            let plotPsat = [Psat_i, 610.5 * Math.exp((17.269 * currentT) / (237.3 + currentT))];
+            let plotPvap = [Pvap_i, Pvap_i];
+
+            calcLayers.forEach(l => {
+                const T_start = currentT;
+                // Temp drop based on resistance share
+                const T_drop = (l.R / Rtot_raw) * (Ti - (Rsi * U_final * deltaT_total) - (Rse * U_final * deltaT_total) - Te); 
+                const T_end = currentT - T_drop;
+                
+                // Pressure drop based on SD share
+                const Pvap_drop = (l.sd / totalSd) * (Pvap_i - Pvap_e);
+                const Pvap_end = currentPvap - Pvap_drop;
+                const Psat_end = 610.5 * Math.exp((17.269 * T_end) / (237.3 + T_end));
+
+                labels.push(l.name);
+                plotTemps.push(T_end);
+                plotPsat.push(Psat_end);
+                plotPvap.push(Pvap_end);
+                
+                // Save for thermography
+                layerTemps.push({
+                    name: l.name,
+                    thick: l.thick,
+                    tStart: T_start,
+                    tEnd: T_end
+                });
+
+                currentT = T_end;
+                currentPvap = Pvap_end;
+            });
+
+            labels.push('Est');
+            plotTemps.push(Te);
+            plotPsat.push(Psat_e);
+            plotPvap.push(Pvap_e);
+
+            updateCharts(labels, plotTemps, plotPsat, plotPvap, calcLayers);
+            drawThermography(layerTemps, Ti, Te);
+            saveData();
+        }
+
+        // --- VISUALIZATION ---
+
+        function getHeatColor(t, minT, maxT) {
+            // Map temperature to simple heat map gradient (Blue->Green->Red)
+            let ratio = (t - minT) / (maxT - minT);
+            if(ratio < 0) ratio = 0; if(ratio > 1) ratio = 1;
+            
+            // Simple Heatmap: Blue(0) -> Cyan(0.25) -> Green(0.5) -> Yellow(0.75) -> Red(1)
+            const h = (1.0 - ratio) * 240; // Hue goes from 240 (blue) to 0 (red)
+            return `hsl(${h}, 100%, 50%)`;
+        }
+
+        function drawThermography(layersData, maxT, minT) {
+            const canvas = document.getElementById('thermoCanvas');
+            const ctx = canvas.getContext('2d');
+            const width = canvas.width = canvas.offsetWidth;
+            const height = canvas.height = canvas.offsetHeight;
+            
+            ctx.clearRect(0, 0, width, height);
+
+            let totalThick = layersData.reduce((acc, l) => acc + l.thick, 0);
+            if(totalThick === 0) return;
+
+            let currentX = 0;
+
+            layersData.forEach(l => {
+                const w = (l.thick / totalThick) * width;
+                
+                // Create gradient for this block
+                const grd = ctx.createLinearGradient(currentX, 0, currentX + w, 0);
+                grd.addColorStop(0, getHeatColor(l.tStart, minT, maxT));
+                grd.addColorStop(1, getHeatColor(l.tEnd, minT, maxT));
+                
+                ctx.fillStyle = grd;
+                ctx.fillRect(currentX, 0, w, height);
+
+                // Divider line
+                ctx.strokeStyle = "rgba(0,0,0,0.5)";
+                ctx.beginPath(); ctx.moveTo(currentX+w, 0); ctx.lineTo(currentX+w, height); ctx.stroke();
+                
+                currentX += w;
+            });
+        }
+
+        function updateCharts(labels, temps, Psat, Pvap, calcLayers) {
+            Chart.defaults.color = '#94a3b8'; 
+            Chart.defaults.borderColor = '#1e293b';
+            Chart.defaults.font.family = "'Inter', sans-serif";
+            
+            // 1. Temperature Line Chart
+            const ctxTemp = document.getElementById('tempChart').getContext('2d');
+            if (charts.temp) charts.temp.destroy();
+            charts.temp = new Chart(ctxTemp, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Temp (°C)',
+                        data: temps,
+                        borderColor: '#06b6d4',
+                        backgroundColor: 'rgba(6, 182, 212, 0.1)',
+                        borderWidth: 2,
+                        pointBackgroundColor: '#0f172a',
+                        fill: true,
+                        tension: 0.1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { grid: { color: '#1e293b' } }, x: { display: false } }
+                }
+            });
+
+            // 2. Glaser Chart
+            const ctxGlaser = document.getElementById('glaserChart').getContext('2d');
+            if (charts.glaser) charts.glaser.destroy();
+            charts.glaser = new Chart(ctxGlaser, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Psat (Limite)',
+                            data: Psat,
+                            borderColor: '#ef4444', 
+                            borderWidth: 2,
+                            borderDash: [5, 5],
+                            pointRadius: 0
+                        },
+                        {
+                            label: 'Pvap (Reale)',
+                            data: Pvap,
+                            borderColor: '#3b82f6', 
+                            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                            borderWidth: 2,
+                            fill: true
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { y: { grid: { color: '#1e293b' } }, x: { display: false } }
+                }
+            });
+
+            // 3. R-Value Bar Chart (New)
+            const ctxRVal = document.getElementById('rValChart').getContext('2d');
+            if (charts.rVal) charts.rVal.destroy();
+            charts.rVal = new Chart(ctxRVal, {
+                type: 'bar',
+                data: {
+                    labels: calcLayers.map(l => l.name),
+                    datasets: [{
+                        label: 'Resistenza (m²K/W)',
+                        data: calcLayers.map(l => l.R),
+                        backgroundColor: '#06b6d4',
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: 'y', // Horizontal bars
+                    plugins: { legend: { display: false } },
+                    scales: { x: { grid: { color: '#1e293b' } }, y: { grid: { display: false } } }
+                }
+            });
+
+            // 4. Mass Donut Chart (New)
+            const ctxMass = document.getElementById('massChart').getContext('2d');
+            if (charts.mass) charts.mass.destroy();
+            charts.mass = new Chart(ctxMass, {
+                type: 'doughnut',
+                data: {
+                    labels: calcLayers.map(l => l.name),
+                    datasets: [{
+                        data: calcLayers.map(l => l.mass),
+                        backgroundColor: ['#3b82f6', '#06b6d4', '#14b8a6', '#6366f1', '#8b5cf6'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '70%',
+                    plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: {size: 10} } } }
+                }
+            });
+        }
+
+        function switchTab(tab) {
+            activeTab = tab;
+            const tBtn = document.getElementById('tab-temp');
+            const thBtn = document.getElementById('tab-thermo');
+            const gBtn = document.getElementById('tab-glaser');
+            
+            const tCanvas = document.getElementById('tempChart');
+            const thContainer = document.getElementById('thermoContainer');
+            const gCanvas = document.getElementById('glaserChart');
+
+            // Reset styles
+            const inactiveStyle = "flex-1 py-3 text-xs font-bold uppercase text-slate-500 hover:text-white hover:bg-slate-800/30 transition";
+            tBtn.className = inactiveStyle; thBtn.className = inactiveStyle; gBtn.className = inactiveStyle;
+            
+            // Hide all
+            tCanvas.classList.add('hidden'); thContainer.classList.add('hidden'); gCanvas.classList.add('hidden');
+
+            if (tab === 'temp') {
+                tBtn.className = "flex-1 py-3 text-xs font-bold uppercase text-cyan-400 border-b-2 border-cyan-500 bg-slate-800/50";
+                tCanvas.classList.remove('hidden');
+            } else if (tab === 'thermo') {
+                thBtn.className = "flex-1 py-3 text-xs font-bold uppercase text-orange-400 border-b-2 border-orange-500 bg-slate-800/50";
+                thContainer.classList.remove('hidden');
+            } else {
+                gBtn.className = "flex-1 py-3 text-xs font-bold uppercase text-blue-400 border-b-2 border-blue-500 bg-slate-800/50";
+                gCanvas.classList.remove('hidden');
+            }
+        }
+
+        function checkCompliance(U) {
+            const zone = document.getElementById('climate-zone').value;
+            const limit = zoneLimits[zone];
+            const el = document.getElementById('compliance-container');
+            
+            if (U <= limit) {
+                el.innerHTML = `
+                    <div class="inline-block px-3 py-1 rounded bg-green-500/10 border border-green-500/30 text-green-400 text-xs font-bold">
+                        <i class="fa-solid fa-check mr-1"></i> A Norma (Zona ${zone})
+                    </div>`;
+            } else {
+                el.innerHTML = `
+                    <div class="inline-block px-3 py-1 rounded bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-bold">
+                        <i class="fa-solid fa-xmark mr-1"></i> Non Conforme
+                    </div>`;
+            }
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
