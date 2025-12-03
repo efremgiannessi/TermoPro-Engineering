@@ -95,7 +95,7 @@
             </div>
             <div>
                 <h1 class="font-bold text-white tracking-wide text-sm lg:text-base uppercase">TermoPro <span class="text-cyan-400">Engineering</span></h1>
-                <p class="text-[10px] text-slate-400 font-mono hidden sm:block">v4.7 | Verified Stable</p>
+                <p class="text-[10px] text-slate-400 font-mono hidden sm:block">v4.8 | Verified Stable</p>
             </div>
         </div>
         
@@ -329,8 +329,11 @@
 
                     <!-- Increased height to h-80 (20rem) to prevent legend cutoff -->
                     <div class="p-4 pb-6 h-80 relative w-full bg-slate-900">
-                        <!-- Temp Chart -->
-                        <canvas id="tempChart" class="w-full h-full"></canvas>
+                        
+                        <!-- Wrapper Divs for Chart Visibility Control -->
+                        <div id="tempWrapper" class="w-full h-full">
+                            <canvas id="tempChart" class="w-full h-full"></canvas>
+                        </div>
                         
                         <!-- Thermography Canvas -->
                         <div id="thermoContainer" class="hidden w-full h-full flex flex-col justify-center gap-2">
@@ -344,8 +347,10 @@
                             </div>
                         </div>
 
-                        <!-- Glaser Chart -->
-                        <canvas id="glaserChart" class="w-full h-full hidden"></canvas>
+                        <!-- Glaser Wrapper -->
+                        <div id="glaserWrapper" class="w-full h-full hidden">
+                            <canvas id="glaserChart" class="w-full h-full"></canvas>
+                        </div>
                     </div>
                 </div>
 
@@ -690,6 +695,9 @@
 
         function drawThermography(layersData, maxT, minT) {
             const canvas = document.getElementById('thermoCanvas');
+            // Ensure canvas is visible/sized correctly even if hidden previously
+            if (canvas.offsetWidth === 0 && activeTab !== 'thermo') return;
+
             const ctx = canvas.getContext('2d');
             const width = canvas.width = canvas.offsetWidth;
             const height = canvas.height = canvas.offsetHeight;
@@ -835,26 +843,33 @@
             const thBtn = document.getElementById('tab-thermo');
             const gBtn = document.getElementById('tab-glaser');
             
-            const tCanvas = document.getElementById('tempChart');
+            // Toggle wrapper divs instead of canvases
+            const tWrapper = document.getElementById('tempWrapper');
             const thContainer = document.getElementById('thermoContainer');
-            const gCanvas = document.getElementById('glaserChart');
+            const gWrapper = document.getElementById('glaserWrapper');
 
             // Reset styles
             const inactiveStyle = "flex-1 py-3 text-xs font-bold uppercase text-slate-500 hover:text-white hover:bg-slate-800/30 transition";
             tBtn.className = inactiveStyle; thBtn.className = inactiveStyle; gBtn.className = inactiveStyle;
             
-            // Hide all
-            tCanvas.classList.add('hidden'); thContainer.classList.add('hidden'); gCanvas.classList.add('hidden');
+            // Hide all wrappers
+            tWrapper.classList.add('hidden'); 
+            thContainer.classList.add('hidden'); 
+            gWrapper.classList.add('hidden');
 
             if (tab === 'temp') {
                 tBtn.className = "flex-1 py-3 text-xs font-bold uppercase text-cyan-400 border-b-2 border-cyan-500 bg-slate-800/50";
-                tCanvas.classList.remove('hidden');
+                tWrapper.classList.remove('hidden');
             } else if (tab === 'thermo') {
                 thBtn.className = "flex-1 py-3 text-xs font-bold uppercase text-orange-400 border-b-2 border-orange-500 bg-slate-800/50";
                 thContainer.classList.remove('hidden');
+                // Trigger redraw if coming from hidden
+                updateCalculations();
             } else {
                 gBtn.className = "flex-1 py-3 text-xs font-bold uppercase text-blue-400 border-b-2 border-blue-500 bg-slate-800/50";
-                gCanvas.classList.remove('hidden');
+                gWrapper.classList.remove('hidden');
+                // Force chart update/resize if necessary
+                if(charts.glaser) charts.glaser.resize(); 
             }
         }
 
